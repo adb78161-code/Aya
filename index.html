@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ava Neural Core</title>
+<style>
+:root{--bg:#02040c;--ink:#dbe8f5;--dim:#7d8ca3;--cy:#22e6ff;--vi:#7a5cff;--line:rgba(34,230,255,.28);--panel:rgba(6,12,30,.82);--chatW:400px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+#brain{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#brain:active{cursor:grabbing}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
+
+/* ---------- HUD ---------- */
+.hud{position:fixed;left:16px;top:14px;z-index:3;pointer-events:none;max-width:calc(100% - 32px)}
+.hud h1{margin:0;font:700 13px ui-monospace,Consolas,monospace;letter-spacing:.32em;color:var(--cy);text-shadow:0 0 14px rgba(34,230,255,.7)}
+.status{display:flex;align-items:center;gap:8px;margin-top:6px;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.16em;color:var(--dim)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--sc,#35f2b0);box-shadow:0 0 10px var(--sc,#35f2b0);animation:beat 1.6s infinite}
+.status b{color:var(--sc,#35f2b0);font-weight:700}
+@keyframes beat{0%,100%{transform:scale(1);opacity:.8}50%{transform:scale(1.5);opacity:1}}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;pointer-events:auto}
+.legend button{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(4,8,20,.55);color:var(--ink);font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.12em;cursor:pointer;transition:border-color .2s,background .2s}
+.legend button i{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.legend button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
+
+.layouts{position:fixed;top:14px;right:calc(var(--chatW) + 30px);z-index:3;display:flex;gap:6px}
+.btn{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:rgba(4,10,26,.7);color:var(--ink);font:700 11px ui-monospace,Consolas,monospace;letter-spacing:.12em;cursor:pointer;transition:all .2s}
+.btn:hover{border-color:var(--cy)}
+.btn.on{background:linear-gradient(135deg,rgba(34,230,255,.25),rgba(122,92,255,.25));border-color:var(--cy);color:#fff;box-shadow:0 0 14px rgba(34,230,255,.35)}
+
+/* ---------- Chat (was the "Find topic" box) ---------- */
+#chat{position:fixed;z-index:4;right:16px;top:14px;bottom:16px;width:var(--chatW);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 20px 70px rgba(0,0,0,.55),0 0 40px rgba(34,230,255,.08);overflow:hidden}
+.ch-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 16px;border-bottom:1px solid rgba(34,230,255,.14)}
+.ch-head b{font:700 11px ui-monospace,Consolas,monospace;letter-spacing:.22em;color:var(--cy)}
+.ch-head small{display:block;color:var(--dim);font-size:11px}
+.ch-head .btn{padding:5px 10px;font-size:10px}
+#msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+#msgs::-webkit-scrollbar{width:6px}#msgs::-webkit-scrollbar-thumb{background:rgba(34,230,255,.25);border-radius:6px}
+.m{max-width:88%;padding:9px 13px;border-radius:16px;white-space:pre-line;word-wrap:break-word;animation:pop .25s ease both}
+.m.you{align-self:flex-end;background:linear-gradient(135deg,#1b6dff,#7a5cff);color:#fff;border-bottom-right-radius:5px}
+.m.ai{align-self:flex-start;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-bottom-left-radius:5px;border-left:3px solid var(--rc,#22e6ff)}
+.m.ai .tag{display:block;margin-bottom:2px;font:700 9px ui-monospace,Consolas,monospace;letter-spacing:.18em;color:var(--rc,#22e6ff)}
+.m.ai a{color:#7fe9ff;text-decoration:underline;text-underline-offset:2px}
+.m.ai b{color:#fff}
+.m.typing span.d{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--rc,#22e6ff);animation:dot 1.1s infinite}
+.m.typing span.d:nth-child(3){animation-delay:.18s}.m.typing span.d:nth-child(4){animation-delay:.36s}
+@keyframes dot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.sug{display:flex;gap:6px;overflow-x:auto;padding:0 14px 10px;scrollbar-width:none}
+.sug::-webkit-scrollbar{display:none}
+.sug button{flex:none;padding:6px 11px;border-radius:999px;border:1px solid rgba(34,230,255,.35);background:transparent;color:#9eefff;font-size:12px;cursor:pointer}
+.sug button:hover{background:rgba(34,230,255,.12)}
+.row{display:flex;gap:8px;padding:12px 14px 14px;border-top:1px solid rgba(34,230,255,.14)}
+#q{flex:1;min-width:0;padding:12px 16px;border-radius:999px;border:1px solid rgba(34,230,255,.4);background:rgba(0,0,0,.4);color:#fff;font-size:15px;outline:none}
+#q:focus{box-shadow:0 0 0 2px rgba(34,230,255,.45)}
+#send{padding:0 18px;border:0;border-radius:999px;font:700 12px ui-monospace,Consolas,monospace;letter-spacing:.12em;color:#031022;background:linear-gradient(135deg,#22e6ff,#7a5cff);cursor:pointer}
+#send:disabled{opacity:.5}
+
+/* ---------- Phones: brain on top, chat below ---------- */
+@media (max-width:860px){
+  :root{--chatW:0px}
+  #chat{left:10px;right:10px;top:auto;bottom:10px;width:auto;height:54vh;height:54dvh;border-radius:18px}
+  .layouts{right:auto;left:16px;top:auto;bottom:calc(54dvh + 20px)}
+  .legend{display:none}
+  .m{max-width:92%}
+}
+</style>
+</head>
+<body>
+<canvas id="brain" aria-label="Neural network visual of the AI's brain. Drag to rotate, scroll or pinch to zoom, tap a neuron to fire it."></canvas>
+
+<div class="hud">
+  <h1 id="title">AVA · NEURAL CORE</h1>
+  <div class="status" id="status"><i></i><span>STATE</span><b id="stateTxt">RESTING · LISTENING</b></div>
+  <div class="legend" id="legend"></div>
+</div>
+
+<div class="layouts">
+  <button class="btn on" data-lay="sphere" type="button">Sphere</button>
+  <button class="btn" data-lay="helix" type="button">Helix</button>
+  <button class="btn" data-lay="tower" type="button">Tower</button>
+  <button class="btn on" id="autoBtn" type="button" title="Auto-rotate">⟳</button>
+</div>
+
+<section id="chat" aria-label="Chat">
+  <div class="ch-head">
+    <div><b id="chatTitle">CHAT WITH AVA</b><small>Math · conversation · learning resources</small></div>
+    <button class="btn" id="clearBtn" type="button">Clear</button>
+  </div>
+  <div id="msgs" aria-live="polite"></div>
+  <div class="sug" id="sug"></div>
+  <form class="row" id="form" autocomplete="off">
+    <input id="q" type="text" placeholder="Talk to Ava…" enterkeyhint="send" aria-label="Message">
+    <button id="send" type="submit">SEND</button>
+  </form>
+</section>
+
+<script>
+/* =====================================================================
+   CONFIG - change names and words here
+   ===================================================================== */
+window.APP = {
+  name: 'Ava',                       // your AI's name
+  creator: 'Adii',                   // who built it (used in "who made you?")
+  storageKey: 'avaBrain',            // browser storage key (chat history, taught answers, your name)
+  suggestions: ['Hi Ava!', '15% of 2400', 'solve x^2 - 5x + 6 = 0', 'Resources for calculus', 'Tell me a joke', 'How do I learn Python?', 'mean of 4, 8, 15, 16, 23, 42', 'I feel stressed']
+};
+</script>
+
+<script>
+/* =====================================================================
+   SCENE - the brain and nerve system (2D canvas, no libraries)
+   Each neuron belongs to a region. Messages fire signals that travel
+   along the nerves; the region doing the work lights up.
+   ===================================================================== */
+window.Scene = (function () {
+  'use strict';
+  const cv = document.getElementById('brain'), g = cv.getContext('2d');
+  const REG = [
+    { id: 'sensory',   name: 'SENSORY',   h: 188 },   // where your message enters
+    { id: 'language',  name: 'LANGUAGE',  h: 268 },   // understanding words
+    { id: 'logic',     name: 'LOGIC',     h: 42  },   // calculation
+    { id: 'memory',    name: 'MEMORY',    h: 145 },   // what it was taught, your name
+    { id: 'emotion',   name: 'EMOTION',   h: 330 },   // feelings, small talk
+    { id: 'knowledge', name: 'KNOWLEDGE', h: 212 },   // learning resources
+    { id: 'speech',    name: 'SPEECH',    h: 18  }    // forming the reply
+  ];
+  const PER = 34, N = REG.length * PER;
+  const col = (h, l, a) => 'hsla(' + h + ',100%,' + l + '%,' + a + ')';
+
+  /* seeded random so the brain always has the same shape */
+  let seed = 7; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+  const nodes = []; for (let r = 0; r < REG.length; r++) for (let j = 0; j < PER; j++) nodes.push({ r, j });
+
+  /* ---------- three layouts ---------- */
+  function sphere() {
+    const C = REG.map((_, k) => { const y = 1 - (k + .5) / REG.length * 2, rr = Math.sqrt(1 - y * y), a = k * 2.39996; return [Math.cos(a) * rr, y, Math.sin(a) * rr]; });
+    return nodes.map(n => {
+      const c = C[n.r]; let x = c[0] + gauss() * .34, y = c[1] + gauss() * .34, z = c[2] + gauss() * .34;
+      const L = Math.hypot(x, y, z) || 1, R = 2.45 + (rnd() - .5) * .55; return [x / L * R, y / L * R, z / L * R];
+    });
+  }
+  function helix() {
+    return nodes.map((n, i) => {
+      const t = i / (N - 1), a = t * Math.PI * 2 * 3.4 + (i % 2) * Math.PI, r = 1.45 + (rnd() - .5) * .12;
+      return [Math.cos(a) * r, (t - .5) * 6.0, Math.sin(a) * r];
+    });
+  }
+  function tower() {
+    const H = [3.0, 3.7, 4.3, 3.4, 2.9, 4.0, 3.2];
+    return nodes.map(n => {
+      const ang = n.r / REG.length * Math.PI * 2, cx = Math.cos(ang) * 2.1, cz = Math.sin(ang) * 2.1;
+      const lv = Math.floor(n.j / 3), levels = Math.ceil(PER / 3), a = (n.j % 3) / 3 * Math.PI * 2 + lv * .55, h = H[n.r];
+      return [cx + Math.cos(a) * .34, -2.0 + lv / (levels - 1) * h, cz + Math.sin(a) * .34];
+    });
+  }
+  const LAY = { sphere: sphere(), helix: helix(), tower: tower() };
+  let target = LAY.sphere; const cur = LAY.sphere.map(p => p.slice());
+
+  /* ---------- nerves (edges) ---------- */
+  const edges = [], adj = nodes.map(() => []);
+  const link = (a, b, inter) => { if (a === b) return; const e = { a, b, inter, heat: 0 }; edges.push(e); adj[a].push(e); adj[b].push(e); };
+  for (let r = 0; r < REG.length; r++) {
+    const base = r * PER;
+    for (let j = 0; j < PER; j++) {
+      if (j + 1 < PER) link(base + j, base + j + 1);
+      if (j + 3 < PER) link(base + j, base + j + 3);
+      if (rnd() < .45) link(base + j, base + Math.floor(rnd() * PER));
+    }
+  }
+  const PATHS = [[0,1],[0,4],[1,2],[1,3],[1,4],[1,5],[2,3],[3,5],[4,3],[2,6],[3,6],[4,6],[5,6],[1,6],[4,5]];
+  PATHS.forEach(([p, q]) => { for (let k = 0; k < 5; k++) link(p * PER + Math.floor(rnd() * PER), q * PER + Math.floor(rnd() * PER), true); });
+
+  /* ---------- activity ---------- */
+  const act = new Float32Array(N), refr = new Float32Array(N), regAct = new Float32Array(REG.length);
+  const pulses = []; let focus = -1;
+  function spawn(e, from, s) { if (pulses.length > 520) return; e.heat = Math.max(e.heat, .6 * s); pulses.push({ e, from, to: e.a === from ? e.b : e.a, t: 0, sp: (e.inter ? 1.25 : 2.3) * (.8 + Math.random() * .5), s }); }
+  function fire(i, s) {
+    act[i] = Math.max(act[i], s);
+    if (s < .2 || refr[i] > 0) return; refr[i] = .22;
+    const L = adj[i]; for (let k = 0; k < 3 && L.length; k++) { if (Math.random() < s * .75) spawn(L[Math.floor(Math.random() * L.length)], i, s * .84); }
+  }
+  function burst(r, s, k) { for (let n = 0; n < (k || 6); n++) fire(r * PER + Math.floor(Math.random() * PER), s); }
+  function path(a, b, s) {           // send signals along the long nerves from region a to region b
+    edges.forEach(e => { if (!e.inter) return; const ra = nodes[e.a].r, rb = nodes[e.b].r;
+      if (ra === a && rb === b) spawn(e, e.a, s); else if (ra === b && rb === a) spawn(e, e.b, s); });
+    burst(a, s * .8, 3);
+  }
+
+  /* ---------- glow sprites ---------- */
+  const sprite = REG.map(R => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.18, col(R.h, 70, 1)); gr.addColorStop(.45, col(R.h, 55, .35)); gr.addColorStop(1, col(R.h, 50, 0)); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c; });
+
+  /* ---------- camera ---------- */
+  let W = 0, H = 0, DPR = 1, yaw = .5, pitch = .25, zoom = 8.6, zt = 8.6, auto = true, vy = 0;
+  const ZOOM = { sphere: 8.6, helix: 9.4, tower: 9.8 };
+  function size() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  addEventListener('resize', size); size();
+  function center() {
+    const narrow = W <= 860, chat = document.getElementById('chat');
+    if (narrow) { const top = chat ? chat.getBoundingClientRect().top : H; return [W / 2, Math.max(120, top / 2 + 30), Math.min(W, top) * .95]; }
+    const cw = chat ? chat.offsetWidth + 32 : 0; return [(W - cw) / 2, H / 2 + 20, Math.min(W - cw, H) * 1.05];
+  }
+  const P = new Float32Array(N * 3);
+  function project(x, y, z, out, o) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x1 = x * cy - z * sy, z1 = x * sy + z * cy, y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+    const k = VIEW[2] / (zoom + z2); out[o] = VIEW[0] + x1 * k * 1.2; out[o + 1] = VIEW[1] - y1 * k * 1.2; out[o + 2] = k;
+  }
+  let VIEW = center();
+
+  /* pointer: drag rotate, pinch/wheel zoom, tap fires a neuron */
+  const ptr = new Map(); let pinch = 0, moved = 0;
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; });
+  cv.addEventListener('pointermove', e => {
+    if (!ptr.has(e.pointerId)) return; const p = ptr.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zt = Math.max(4, Math.min(18, zt * pinch / d)); pinch = d; return; }
+    moved += Math.abs(dx) + Math.abs(dy); yaw += dx * .006; pitch = Math.max(-1.3, Math.min(1.3, pitch + dy * .006)); vy = dx * .0006;
+  });
+  const up = e => { if (ptr.size === 1 && moved < 6) poke(e.clientX, e.clientY); ptr.delete(e.pointerId); if (ptr.size < 2) pinch = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptr.delete(e.pointerId); pinch = 0; });
+  cv.addEventListener('wheel', e => { e.preventDefault(); zt = Math.max(4, Math.min(18, zt * (1 + Math.sign(e.deltaY) * .08))); }, { passive: false });
+  function poke(x, y) { let best = -1, bd = 26; for (let i = 0; i < N; i++) { const d = Math.hypot(P[i * 3] - x, P[i * 3 + 1] - y); if (d < bd) { bd = d; best = i; } } if (best >= 0) fire(best, 1); }
+
+  /* ---------- draw loop ---------- */
+  let last = performance.now(); const tmp = new Float32Array(3);
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; VIEW = center();
+    if (auto && !ptr.size) yaw += dt * .12; yaw += vy; vy *= .94;
+    const k = 1 - Math.exp(-dt * 3.2); zoom += (zt - zoom) * k;
+    for (let i = 0; i < N; i++) { const c = cur[i], t = target[i]; c[0] += (t[0] - c[0]) * k; c[1] += (t[1] - c[1]) * k; c[2] += (t[2] - c[2]) * k; project(c[0], c[1], c[2], P, i * 3);
+      act[i] *= Math.exp(-dt * 2.6); refr[i] = Math.max(0, refr[i] - dt); }
+    if (Math.random() < dt * 4) fire(Math.floor(Math.random() * N), .45 + Math.random() * .3);          // resting brain activity
+    if (focus >= 0 && Math.random() < dt * 10) burst(focus, .7, 2);
+
+    /* background */
+    const bg = g.createRadialGradient(VIEW[0], VIEW[1], 0, VIEW[0], VIEW[1], Math.max(W, H) * .7);
+    bg.addColorStop(0, '#0a1430'); bg.addColorStop(.55, '#040818'); bg.addColorStop(1, '#010208'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+
+    /* nerves */
+    for (let r = 0; r < REG.length; r++) { regAct[r] = 0; for (let j = 0; j < PER; j++) regAct[r] += act[r * PER + j]; regAct[r] /= PER; }
+    g.lineWidth = 1;
+    for (const e of edges) {
+      const a = e.a * 3, b = e.b * 3, ra = nodes[e.a].r; e.heat *= Math.exp(-dt * 2.2);
+      const depth = Math.min(1, (P[a + 2] + P[b + 2]) / (VIEW[2] * .26));
+      const al = (e.inter ? .05 : .09) * depth + e.heat * .55 + regAct[ra] * .25;
+      g.strokeStyle = e.inter ? 'rgba(170,200,255,' + al + ')' : col(REG[ra].h, 60, al);
+      g.beginPath(); g.moveTo(P[a], P[a + 1]); g.lineTo(P[b], P[b + 1]); g.stroke();
+    }
+    /* signals travelling along nerves */
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const p = pulses[i]; p.t += dt * p.sp;
+      if (p.t >= 1) { pulses.splice(i, 1); fire(p.to, p.s); continue; }
+      const A = cur[p.from], B = cur[p.to]; project(A[0] + (B[0] - A[0]) * p.t, A[1] + (B[1] - A[1]) * p.t, A[2] + (B[2] - A[2]) * p.t, tmp, 0);
+      const sz = 3 + tmp[2] * .05 * p.s; g.globalAlpha = Math.min(1, .5 + p.s); g.drawImage(sprite[nodes[p.from].r], tmp[0] - sz, tmp[1] - sz, sz * 2, sz * 2);
+    }
+    /* neurons */
+    for (let i = 0; i < N; i++) {
+      const o = i * 3, k2 = P[o + 2], base = Math.max(1.4, k2 * .03), a = act[i], sz = base * (1.6 + a * 4.5);
+      g.globalAlpha = Math.min(1, .38 + a * .9) * Math.min(1, k2 / (VIEW[2] * .09)); g.drawImage(sprite[nodes[i].r], P[o] - sz, P[o + 1] - sz, sz * 2, sz * 2);
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+
+    /* region labels */
+    g.font = '700 10px ui-monospace,Consolas,monospace'; g.textAlign = 'center';
+    for (let r = 0; r < REG.length; r++) {
+      let x = 0, y = 0, z = 0, top = -9; for (let j = 0; j < PER; j++) { const c = cur[r * PER + j]; x += c[0]; y += c[1]; z += c[2]; top = Math.max(top, c[1]); }
+      project(x / PER, target === LAY.tower ? top + .35 : y / PER, z / PER, tmp, 0);
+      const on = r === focus ? 1 : Math.min(1, regAct[r] * 3);
+      g.fillStyle = col(REG[r].h, 72, .28 + on * .72); g.fillText(REG[r].name, tmp[0], tmp[1] - 14);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  return {
+    REG,
+    setLayout(name) { if (LAY[name]) { target = LAY[name]; zt = ZOOM[name]; } for (let i = 0; i < N; i++) act[i] = Math.max(act[i], .5); },
+    setAuto(v) { auto = v; return auto; }, get auto() { return auto; },
+    fire, burst, path,
+    focus(r) { focus = r; },
+    color: r => col(REG[r].h, 62, 1)
+  };
+})();
+</script>
+<script>
+/* =====================================================================
+   BRAIN - how Ava thinks and talks. Works offline.
+   think(text) returns { text, region }  (region = which brain area lights up)
+   Train it:
+     1. In chat:   teach: question = answer      forget: question   forget: all
+     2. Here:      add lines to SMALLTALK (conversation) or TOPICS (resources)
+   ===================================================================== */
+window.Brain = (function () {
+  'use strict';
+  const A = window.APP || {}, NAME = A.name || 'Ava', KEY = A.storageKey || 'avaBrain';
+  const R = { sensory: 0, language: 1, logic: 2, memory: 3, emotion: 4, knowledge: 5, speech: 6 };
+
+  /* ---------- helpers ---------- */
+  const seen = new Set();
+  const pick = arr => { const f = arr.filter(x => !seen.has(x)), pool = f.length ? f : arr, v = pool[Math.floor(Math.random() * pool.length)]; seen.add(v); if (seen.size > 300) seen.clear(); return v; };
+  const chance = p => Math.random() < p;
+  const norm = s => String(s || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const STOP = new Set('a an the is are was be i you me my your it this that of to in on for with and or do does what how why can please'.split(' '));
+  const toks = s => norm(s).split(' ').filter(w => w && !STOP.has(w));
+  const sim = (a, b) => { const x = new Set(toks(a)), y = new Set(toks(b)); if (!x.size || !y.size) return norm(a) === norm(b) ? 1 : 0; let n = 0; x.forEach(w => y.has(w) && n++); return n / Math.max(x.size, y.size); };
+  const load = (k, d) => { try { const v = localStorage.getItem(KEY + ':' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(KEY + ':' + k, JSON.stringify(v)); } catch (e) {} };
+
+  let taught = load('taught', []), user = load('name', null), offer = null, ans = null;
+  const you = () => user && chance(.4) ? ', ' + user : '';
+
+  /* =================================================================
+     1) CALCULATION  - a safe math parser (no eval)
+     ================================================================= */
+  const FN = {
+    sqrt: Math.sqrt, cbrt: Math.cbrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, log: Math.log10, ln: Math.log, log2: Math.log2, exp: Math.exp,
+    abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil
+  };
+  const TRIG = { sin: 1, cos: 1, tan: 1 }, ATRIG = { asin: 1, acos: 1, atan: 1 };
+  const CONST = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI, phi: (1 + Math.sqrt(5)) / 2 };
+  function fact(n) { if (n < 0 || !Number.isInteger(n)) throw new Error('Factorial needs a whole number that isn\'t negative.'); if (n > 170) return Infinity; let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }
+
+  function calc(src, vars, deg) {
+    const T = []; const re = /\s*(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+|[a-z]+\d?|\*\*|[-+*/^()!%,])/gy; let m, i = 0;
+    src = src.trim(); while (re.lastIndex < src.length && (m = re.exec(src))) T.push(m[1]);
+    if (re.lastIndex < src.length || !T.length) throw new Error('parse');
+    // split things like "sinx" or "2pi" -> "sin x"
+    for (let k = 0; k < T.length; k++) { const t = T[k]; if (/^[a-z]+\d?$/.test(t) && !(t in FN) && !(t in CONST) && !(t in vars) && t !== 'mod') {
+      const f = Object.keys(FN).concat(Object.keys(CONST)).sort((a, b) => b.length - a.length).find(f => t.startsWith(f) && (t.slice(f.length) in vars || t.slice(f.length) in CONST || t.slice(f.length) in FN));
+      if (f) T.splice(k, 1, f, t.slice(f.length)); else throw new Error('parse'); } }
+    const peek = () => T[i], next = () => T[i++];
+    const startsPrimary = t => t !== undefined && (/^[\d.]/.test(t) || t === '(' || (/^[a-z]/.test(t) && t !== 'mod'));
+    function expr() { let v = term(); while (peek() === '+' || peek() === '-') { const o = next(), w = term(); v = o === '+' ? v + w : v - w; } return v; }
+    function term() { let v = unary(); for (;;) { const t = peek();
+      if (t === '*' || t === '/') { next(); const w = unary(); if (t === '/' && w === 0) throw new Error('div0'); v = t === '*' ? v * w : v / w; }
+      else if (t === 'mod') { next(); const w = unary(); v = ((v % w) + w) % w; }
+      else if (startsPrimary(t)) v *= power();                      // 2x, 3(4+1), 2pi
+      else return v; } }
+    function unary() { if (peek() === '-') { next(); return -unary(); } if (peek() === '+') { next(); return unary(); } return power(); }
+    function power() { const b = postfix(); if (peek() === '^' || peek() === '**') { next(); return Math.pow(b, unary()); } return b; }
+    function postfix() { let v = primary(); while (peek() === '!' || peek() === '%') v = next() === '!' ? fact(v) : v / 100; return v; }
+    function primary() {
+      const t = next(); if (t === undefined) throw new Error('parse');
+      if (/^[\d.]/.test(t)) return parseFloat(t);
+      if (t === '(') { const v = expr(); if (next() !== ')') throw new Error('parse'); return v; }
+      if (t in FN) {
+        let a; if (peek() === '(') { next(); a = expr(); if (next() !== ')') throw new Error('parse'); } else a = unary();
+        if (deg && TRIG[t]) a = a * Math.PI / 180; let r = FN[t](a); if (deg && ATRIG[t]) r = r * 180 / Math.PI;
+        if (TRIG[t]) { r = Math.round(r * 1e12) / 1e12; calc.trig = true; } return r;
+      }
+      if (t in vars) return vars[t]; if (t in CONST) return CONST[t];
+      throw new Error('parse');
+    }
+    const v = expr(); if (i !== T.length) throw new Error('parse'); return v;
+  }
+  const fmt = v => {
+    if (Number.isNaN(v)) return 'undefined'; if (!isFinite(v)) return v > 0 ? '∞' : '−∞';
+    if (Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-7 && v !== 0)) return v.toExponential(6).replace(/\.?0+e/, 'e');
+    const r = parseFloat(v.toPrecision(12)); return Number.isInteger(r) && Math.abs(r) >= 10000 ? r.toLocaleString('en-US') : String(r);
+  };
+  const pretty = s => s.replace(/\*\*/g, '^').replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/\bsqrt\s*/g, '√').replace(/\bpi\b/g, 'π').replace(/\bans\b/g, ans != null ? fmt(ans) : 'ans').replace(/\s+/g, ' ').replace(/\(\s/g, '(').replace(/\s\)/g, ')').replace(/\((-?[\d.]+)\)/g, '$1').trim();
+
+  function words(t) {
+    t = ' ' + t.toLowerCase() + ' ';
+    t = t.replace(/[×✕]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/π/g, ' pi ').replace(/√/g, ' sqrt ').replace(/²/g, '^2').replace(/³/g, '^3').replace(/°/g, ' deg ');
+    t = t.replace(/[?]+/g, ' ').replace(/\b(hey|ok|okay|so|ava|please|pls|for me|quickly|exactly)\b/g, ' ');
+    t = t.replace(/\b(can|could|would) you\b/g, ' ').replace(/\b(tell me|help me|i want to know|do you know)\b/g, ' ');
+    t = t.replace(/\b(what is|whats|what s|what does|what do you get for|calculate|compute|evaluate|work out|find|how much is|value of|the value of|equals|answer of)\b/g, ' ');
+    t = t.replace(/\bsquare root of\b/g, ' sqrt ').replace(/\bcube root of\b/g, ' cbrt ').replace(/\broot\b/g, ' sqrt ');
+    t = t.replace(/\bsquare of\s+(-?[\d.]+)/g, '($1)^2').replace(/\bcube of\s+(-?[\d.]+)/g, '($1)^3');
+    t = t.replace(/\bfactorial of\s+(\d+)/g, '$1!').replace(/\b(\d+)\s+factorial\b/g, '$1!');
+    t = t.replace(/\bdivide\s+(.+?)\s+by\s+(.+)/, '($1)/($2)').replace(/\bmultiply\s+(.+?)\s+(?:by|and|with)\s+(.+)/, '($1)*($2)')
+         .replace(/\badd\s+(.+?)\s+(?:and|to)\s+(.+)/, '($1)+($2)').replace(/\bsubtract\s+(.+?)\s+from\s+(.+)/, '($2)-($1)');
+    t = t.replace(/(-?[\d.]+)\s*(?:%|percent)\s+of\s+/g, '($1/100)*');
+    t = t.replace(/\bsquared\b/g, '^2').replace(/\bcubed\b/g, '^3').replace(/\b(to the power of|raised to the power of|raised to|to the power|power)\b/g, '^');
+    t = t.replace(/\b(plus|added to)\b/g, '+').replace(/\b(minus|less)\b/g, '-').replace(/\b(times|multiplied by|into)\b/g, '*').replace(/\b(divided by|over)\b/g, '/');
+    t = t.replace(/\bpercent\b/g, '%').replace(/\bmodulo\b/g, 'mod').replace(/\b(degrees?|deg)\b/g, ' deg ').replace(/\bof\b/g, ' ').replace(/\bthe\b/g, ' ');
+    t = t.replace(/\blog base 2\b/g, 'log2').replace(/\bnatural log\b/g, 'ln');
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  const nums = s => (s.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+  const isPrime = n => { if (n < 2 || !Number.isInteger(n)) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+  const factorize = n => { const f = []; for (let p = 2; p * p <= n; p++) while (n % p === 0) { f.push(p); n /= p; } if (n > 1) f.push(n); return f; };
+  const said = r => (ans = r, r);
+
+  function special(t) {
+    let m;
+    if ((m = t.match(/\b(mean|average|avg|median|mode|sum|total|product|max(?:imum)?|min(?:imum)?|range|variance|standard deviation|std|gcd|hcf|lcm)\b(?:\s+of)?(?:\s+the)?(?:\s+numbers)?\s*:?\s*((?:-?\d+(?:\.\d+)?[\s,]*(?:and\s+)?){2,})/))) {
+      const op = m[1], a = nums(m[2]); if (a.length < 2) return null; const s = a.reduce((x, y) => x + y, 0), mean = s / a.length, sorted = a.slice().sort((x, y) => x - y);
+      const vr = a.reduce((x, y) => x + (y - mean) ** 2, 0) / a.length; let r, how = '';
+      if (/mean|average|avg/.test(op)) { r = mean; how = 'Add them up (' + fmt(s) + ') and divide by ' + a.length + '.'; }
+      else if (op === 'median') { const h = sorted.length >> 1; r = sorted.length % 2 ? sorted[h] : (sorted[h - 1] + sorted[h]) / 2; how = 'Sorted: ' + sorted.join(', ') + ', then take the middle.'; }
+      else if (op === 'mode') { const c = {}; a.forEach(x => c[x] = (c[x] || 0) + 1); const mx = Math.max(...Object.values(c)); const md = Object.keys(c).filter(k => c[k] === mx); return mx === 1 ? 'There\'s no mode, every number appears once.' : 'The mode is ' + md.join(' and ') + ' (it appears ' + mx + ' times).'; }
+      else if (/sum|total/.test(op)) r = s; else if (op === 'product') r = a.reduce((x, y) => x * y, 1);
+      else if (/max/.test(op)) r = sorted[sorted.length - 1]; else if (/min/.test(op)) r = sorted[0]; else if (op === 'range') { r = sorted[sorted.length - 1] - sorted[0]; how = 'Biggest minus smallest.'; }
+      else if (op === 'variance') { r = vr; how = 'Population variance, mean = ' + fmt(mean) + '.'; }
+      else if (/std|standard/.test(op)) { r = Math.sqrt(vr); how = 'Population standard deviation, mean = ' + fmt(mean) + '.'; }
+      else if (/gcd|hcf/.test(op)) r = a.reduce(gcd); else if (op === 'lcm') r = a.reduce((x, y) => Math.abs(x * y) / gcd(x, y));
+      return pick(['The ' + op + ' is **' + fmt(said(r)) + '**.', '**' + fmt(said(r)) + '** is the ' + op + '.']) + (how ? ' ' + how : '');
+    }
+    if ((m = t.replace(/^(what is|whats|what's|calculate|find)\s+/, '').match(/^(-?[\d.]+)\s*(?:%|percent)\s+of\s+(-?[\d.]+)\s*\??$/))) { const r = +m[1] / 100 * +m[2]; return pick([m[1] + '% of ' + m[2] + ' is **' + fmt(said(r)) + '**.', 'That\'s **' + fmt(said(r)) + '**.']) + (chance(.3) ? ' (' + m[1] + ' ÷ 100 × ' + m[2] + ')' : ''); }
+    if ((m = t.match(/\bis\s+(-?\d+)\s+(?:a\s+)?prime\b/))) { const n = +m[1]; if (isPrime(n)) return pick(['Yes! ' + n + ' is prime.', 'Yep, ' + n + ' is a prime number. Nothing divides it except 1 and itself.']);
+      return 'No, ' + n + ' isn\'t prime.' + (n > 3 ? ' ' + n + ' = ' + factorize(n).join(' × ') + '.' : ''); }
+    if ((m = t.match(/\b(?:prime\s+)?factori[sz](?:e|ation)(?:\s+of)?\s+(\d+)|\b(?:prime\s+)?factors\s+of\s+(\d+)/))) { const n = +(m[1] || m[2]); if (n < 2 || n > 1e12) return 'Give me a whole number from 2 up to a trillion and I\'ll factor it.';
+      const f = factorize(n); return f.length === 1 ? n + ' is prime, so it\'s its own only prime factor.' : n + ' = **' + f.join(' × ') + '**'; }
+    if ((m = t.match(/\bis\s+(-?\d+)\s+(even|odd)\b/))) { const n = +m[1], ev = n % 2 === 0; return (ev === (m[2] === 'even') ? 'Yes, ' : 'No, ') + n + ' is ' + (ev ? 'even.' : 'odd.'); }
+    if ((m = t.match(/\b(?:multiplication\s+)?table\s+(?:of\s+|for\s+)?(-?\d+(?:\.\d+)?)/))) { const n = +m[1]; return 'Here\'s the table of ' + n + ':\n' + Array.from({ length: 10 }, (_, i) => n + ' × ' + (i + 1) + ' = ' + fmt(n * (i + 1))).join('\n'); }
+    if ((m = t.match(/(-?[\d.]+)\s+is\s+what\s+(?:percent|%)\s+of\s+(-?[\d.]+)/)) || (m = t.match(/what\s+(?:percent|percentage|%)\s+of\s+(-?[\d.]+)\s+is\s+(-?[\d.]+)/))) {
+      const [x, y] = /^what/.test(m[0]) ? [+m[2], +m[1]] : [+m[1], +m[2]]; return x + ' is **' + fmt(said(x / y * 100)) + '%** of ' + y + '.'; }
+    return null;
+  }
+
+  function solve(eq, deg) {
+    let [l, r] = eq.split('='); r = r && r.trim() ? r : '0';
+    const ids = ((l + ' ' + r).match(/[a-z]+/g) || []).filter(w => !(w in FN) && !(w in CONST) && w !== 'mod' && w !== 'ans');
+    const vs = [...new Set(ids)]; if (vs.length > 1 || (vs[0] && vs[0].length > 1)) return null; const v = vs[0] || 'x';
+    const f = x => { try { return calc(l, { [v]: x, ans }, deg) - calc(r, { [v]: x, ans }, deg); } catch (e) { if (e.message === 'parse') throw e; return NaN; } };
+    try { f(1.234); } catch (e) { return null; }
+    const c = f(0), f1 = f(1), fm = f(-1), a = (f1 + fm) / 2 - c, b = (f1 - fm) / 2;
+    const poly = [2, -3, .5, 7, -11].every(x => { const y = f(x); return isFinite(y) && Math.abs(y - (a * x * x + b * x + c)) < 1e-7 * (1 + Math.abs(y)); });
+    const show = 'Solving ' + pretty(l) + ' = ' + pretty(r) + ' for ' + v + '.\n';
+    if (poly) {
+      if (Math.abs(a) < 1e-12) {
+        if (Math.abs(b) < 1e-12) return show + (Math.abs(c) < 1e-12 ? 'Both sides are always equal, so **every** ' + v + ' works.' : 'That can never be true, so there\'s **no solution**.');
+        const x = -c / b; ans = x; return show + 'It\'s linear: ' + fmt(b) + v + (c < 0 ? ' − ' : ' + ') + fmt(Math.abs(c)) + ' = 0, so ' + v + ' = ' + fmt(-c) + ' ÷ ' + fmt(b) + '.\n**' + v + ' = ' + fmt(x) + '**';
+      }
+      const D = b * b - 4 * a * c, head = show + 'It\'s a quadratic with a = ' + fmt(a) + ', b = ' + fmt(b) + ', c = ' + fmt(c) + '.\nDiscriminant: b² − 4ac = ' + fmt(D) + '.\n';
+      if (Math.abs(D) < 1e-12) { ans = -b / (2 * a); return head + 'D = 0, so there\'s one repeated root: **' + v + ' = ' + fmt(ans) + '**'; }
+      if (D > 0) { const x1 = (-b + Math.sqrt(D)) / (2 * a), x2 = (-b - Math.sqrt(D)) / (2 * a); ans = x1; return head + 'D > 0, so two real roots:\n**' + v + ' = ' + fmt(x1) + '** or **' + v + ' = ' + fmt(x2) + '**'; }
+      const re = -b / (2 * a), im = Math.sqrt(-D) / (2 * Math.abs(a)); return head + 'D < 0, so the roots are complex:\n**' + v + ' = ' + fmt(re) + ' ± ' + fmt(im) + 'i**';
+    }
+    const roots = []; let px = -100, py = f(px);
+    for (let x = -100 + .05; x <= 100.0001; x += .05) { const y = f(x);
+      if (isFinite(py) && isFinite(y) && py * y <= 0 && Math.abs(py - y) < 1e3) { let lo = x - .05, hi = x; for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2, fm2 = f(mid); if (f(lo) * fm2 <= 0) hi = mid; else lo = mid; }
+        const rt = (lo + hi) / 2; if (Math.abs(f(rt)) < 1e-6 && !roots.some(q => Math.abs(q - rt) < 1e-4)) roots.push(rt); }
+      px = x; py = y; if (roots.length >= 8) break; }
+    if (!roots.length) return show + 'I couldn\'t find a real solution between −100 and 100. It may have none, or only complex ones.';
+    ans = roots[0]; return show + 'This isn\'t a simple polynomial, so I searched numerically and found:\n' + roots.map(x => '**' + v + ' ≈ ' + fmt(x) + '**').join('\n');
+  }
+
+  function tryMath(raw) {
+    let t = raw.toLowerCase().trim();
+    if (ans != null && /^(\s*[+\-*/^×÷]|\s*(times|plus|minus|divided by|multiplied by|squared|cubed|to the power|into)\b)/.test(t)) t = 'ans ' + t;
+    const sp = special(t); if (sp) return sp;
+    const isSolve = /\bsolve\b/.test(t) || /[^=<>!]=[^=]/.test(t) && !/=\s*$/.test(t);
+    let w = words(t.replace(/\bsolve\b|\bfor\s+[a-z]\b/g, ' ')); const deg = /\bdeg\b/.test(w); w = w.replace(/\bdeg\b/g, ' ').trim();
+    if (!isSolve) w = w.replace(/(\d)\s*x\s*(\d)/g, '$1*$2');
+    w = w.replace(/=\s*$/, '').trim();
+    if (!w || !/^[0-9a-z.+\-*/^()!%,=\s]+$/.test(w) || !/\d|\bpi\b|\be\b|\bphi\b|\bans\b/.test(w)) return null;
+    if (isSolve && w.includes('=')) { try { return solve(w, deg); } catch (e) { return null; } }
+    if (!/[+\-*/^!%(]|\b(sqrt|cbrt|sin|cos|tan|asin|acos|atan|log|ln|log2|exp|abs|round|floor|ceil|mod|pi|phi|ans)\b/.test(w)) return null;  // a lone number isn't a sum
+    calc.trig = false; let r;
+    try { r = calc(w, { ans: ans == null ? 0 : ans }, deg); } catch (e) {
+      if (e.message === 'div0') return pick(['Dividing by zero? That breaks math, I\'m afraid. It\'s undefined.', 'Can\'t divide by zero, no answer exists there. 🙂']);
+      if (e.message !== 'parse') return e.message; return null; }
+    const ex = pretty(w) + (deg ? ' (degrees)' : ''), res = fmt(r); ans = r;
+    const simple = /^-?[\d.]+\s*[-+*/]\s*-?[\d.]+$/.test(w);
+    let out = simple ? pick([ex + ' = **' + res + '**', 'That\'s **' + res + '**.', '**' + res + '**' + (Math.abs(r) < 1000 ? '. Easy one.' : '.'), 'It\'s **' + res + '**.'])
+                     : pick(['Let me work that out… ' + ex + ' = **' + res + '**', 'Okay: ' + ex + ' = **' + res + '**', 'Worked it out: **' + res + '**\n(' + ex + ')']);
+    if (calc.trig && !deg) out += '\n(That\'s in radians. Add ° or "degrees" if you meant degrees.)';
+    if (chance(.2)) out += pick(['\nWant to keep going? You can say "times 2" and I\'ll use this answer.', '']);
+    return out;
+  }
+
+  /* =================================================================
+     2) RESOURCES - learning topics with free, well-known resources
+     ================================================================= */
+  const L = (n, u, note) => '• [' + n + '](' + u + ')' + (note ? ' – ' + note : '');
+  const TOPICS = [
+    { id: 'python', name: 'Python', keys: ['python'],
+      about: 'Python is the friendliest first programming language: readable, and used everywhere from automation to AI.',
+      tip: 'Learn the basics, then build tiny scripts that solve your own problems. That\'s where it sticks.',
+      links: [L('The official Python tutorial', 'https://docs.python.org/3/tutorial/'), L('Automate the Boring Stuff', 'https://automatetheboringstuff.com/', 'free book, very practical'), L('CS50’s Introduction to Python', 'https://cs50.harvard.edu/python/', 'Harvard, free'), L('freeCodeCamp', 'https://www.freecodecamp.org/')],
+      plan: ['Variables, types, if/else, loops (1 week)', 'Functions, lists and dictionaries (1 week)', 'Files and modules: write a script that renames or sorts files', 'Pick a small project: a quiz game, a budget tracker, a web scraper', 'Then branch out: NumPy/pandas for data, or Flask for web'] },
+    { id: 'web', name: 'Web development (HTML, CSS, JavaScript)', keys: ['html', 'css', 'javascript', 'js', 'web dev', 'web development', 'website', 'websites', 'frontend', 'front end', 'react'],
+      about: 'Web dev is HTML for structure, CSS for style and JavaScript for behaviour. You can see results instantly in a browser, which makes it fun.',
+      tip: 'Build real pages from day one: copy a site you like, then make it your own.',
+      links: [L('MDN Learn web development', 'https://developer.mozilla.org/en-US/docs/Learn', 'the reference everyone uses'), L('The Odin Project', 'https://www.theodinproject.com/', 'full free curriculum'), L('javascript.info', 'https://javascript.info/'), L('freeCodeCamp', 'https://www.freecodecamp.org/')],
+      plan: ['HTML: headings, links, images, forms', 'CSS: box model, flexbox, grid, responsive design', 'JavaScript: variables, functions, DOM events', 'Build 3 projects: a portfolio page, a to-do app, a small game', 'Learn Git and put everything on GitHub Pages'] },
+    { id: 'cs', name: 'Programming & computer science', keys: ['programming', 'coding', 'code', 'computer science', 'algorithm', 'algorithms', 'data structure', 'data structures', 'dsa', 'cs50'],
+      about: 'Computer science is about solving problems step by step: algorithms, data structures, and how computers really work.',
+      tip: 'Practice small problems often. 20 minutes a day beats 5 hours once a week.',
+      links: [L('CS50x', 'https://cs50.harvard.edu/x/', 'Harvard’s famous intro, free'), L('Exercism', 'https://exercism.org/', 'practice with mentoring'), L('freeCodeCamp', 'https://www.freecodecamp.org/'), L('NPTEL', 'https://nptel.ac.in/', 'IIT courses on DSA and more')],
+      plan: ['Learn one language well (Python or JavaScript)', 'Arrays, strings, hash maps, recursion', 'Sorting, searching, Big-O', 'Stacks, queues, trees, graphs', 'Solve a few problems a week and build projects alongside'] },
+    { id: 'calculus', name: 'Calculus', keys: ['calculus', 'derivative', 'derivatives', 'integral', 'integrals', 'integration', 'differentiation', 'limits'],
+      about: 'Calculus is the math of change: derivatives measure how fast things change, integrals add up tiny pieces.',
+      tip: 'Get the intuition first (pictures!), then drill the techniques with lots of problems.',
+      links: [L('3Blue1Brown: Essence of Calculus', 'https://www.3blue1brown.com/topics/calculus', 'beautiful intuition'), L('Paul’s Online Math Notes', 'https://tutorial.math.lamar.edu/', 'clear notes + practice'), L('Khan Academy Calculus', 'https://www.khanacademy.org/math/calculus-1'), L('MIT OCW 18.01 Single Variable Calculus', 'https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/')],
+      plan: ['Limits and continuity', 'Derivatives: rules, chain rule, applications (max/min, rates)', 'Integrals: Riemann sums, substitution, by parts', 'Fundamental Theorem of Calculus', 'Series and sequences, then multivariable'] },
+    { id: 'linalg', name: 'Linear algebra', keys: ['linear algebra', 'matrix', 'matrices', 'vector', 'vectors', 'eigenvalue', 'eigenvalues', 'eigen'],
+      about: 'Linear algebra studies vectors and matrices. It\'s the language of graphics, physics and machine learning.',
+      tip: 'Think of a matrix as a transformation of space. Once that clicks, everything else makes sense.',
+      links: [L('3Blue1Brown: Essence of Linear Algebra', 'https://www.3blue1brown.com/topics/linear-algebra'), L('MIT OCW 18.06 (Gilbert Strang)', 'https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/', 'legendary lectures'), L('Khan Academy Linear Algebra', 'https://www.khanacademy.org/math/linear-algebra')],
+      plan: ['Vectors, span, linear independence', 'Matrices as transformations, matrix multiplication', 'Determinants and inverses', 'Vector spaces, basis, rank', 'Eigenvalues, eigenvectors, diagonalisation'] },
+    { id: 'stats', name: 'Probability & statistics', keys: ['probability', 'statistics', 'stats', 'distribution', 'distributions', 'hypothesis testing'],
+      about: 'Probability measures uncertainty; statistics uses data to draw conclusions. Super useful for data science and research.',
+      tip: 'Simulate things! Flipping a virtual coin 10,000 times teaches more than a formula.',
+      links: [L('Seeing Theory', 'https://seeing-theory.brown.edu/', 'visual intro by Brown University'), L('Khan Academy Statistics & Probability', 'https://www.khanacademy.org/math/statistics-probability'), L('Harvard Stat 110', 'https://projects.iq.harvard.edu/stat110', 'Joe Blitzstein’s probability course')],
+      plan: ['Counting, basic probability, conditional probability, Bayes', 'Random variables, expectation, variance', 'Common distributions: binomial, Poisson, normal', 'Sampling, confidence intervals, hypothesis tests', 'Regression and correlation'] },
+    { id: 'math', name: 'Mathematics (B.Sc level & tools)', keys: ['math', 'maths', 'mathematics', 'proof', 'proofs', 'real analysis', 'abstract algebra', 'group theory', 'number theory', 'bsc', 'b sc', 'differential equations'],
+      about: 'University math is less about calculating and more about proving why things are true.',
+      tip: 'Write proofs by hand, then check them against the book. Explaining a proof out loud is the best test.',
+      links: [L('Book of Proof', 'https://www.people.vcu.edu/~rhammack/BookOfProof/', 'free, great for learning proofs'), L('NPTEL', 'https://nptel.ac.in/', 'free IIT courses: analysis, algebra, ODEs'), L('MIT OpenCourseWare', 'https://ocw.mit.edu/', 'full courses with notes and exams'), L('Desmos', 'https://www.desmos.com/calculator', 'graph anything'), L('GeoGebra', 'https://www.geogebra.org/'), L('Wolfram|Alpha', 'https://www.wolframalpha.com/', 'check your answers')],
+      plan: ['Logic, sets, functions and proof techniques', 'Real analysis: sequences, series, continuity', 'Abstract algebra: groups, rings', 'Linear algebra and differential equations', 'Pick an elective you enjoy and go deep'] },
+    { id: 'ai', name: 'AI & machine learning', keys: ['ai', 'artificial intelligence', 'machine learning', 'ml', 'deep learning', 'neural network', 'neural networks', 'llm', 'chatbot', 'chatbots'],
+      about: 'Machine learning lets computers learn patterns from data instead of following hand-written rules.',
+      tip: 'Your math background is a superpower here: linear algebra, calculus and probability are exactly what ML runs on.',
+      links: [L('Google Machine Learning Crash Course', 'https://developers.google.com/machine-learning/crash-course'), L('fast.ai Practical Deep Learning', 'https://course.fast.ai/', 'free, very hands-on'), L('Kaggle Learn', 'https://www.kaggle.com/learn', 'short interactive lessons'), L('3Blue1Brown: Neural Networks', 'https://www.3blue1brown.com/topics/neural-networks'), L('Andrew Ng’s ML Specialization', 'https://www.coursera.org/specializations/machine-learning-introduction', 'audit for free')],
+      plan: ['Python + NumPy + pandas', 'Linear regression and gradient descent (by hand!)', 'Classification, overfitting, train/test splits', 'Neural networks and a deep learning framework', 'Build a project on a Kaggle dataset'] },
+    { id: 'data', name: 'Data science', keys: ['data science', 'data analysis', 'data analyst', 'pandas', 'numpy', 'excel', 'sql'],
+      about: 'Data science is asking questions and answering them with data: cleaning it, exploring it, visualising it.',
+      tip: 'Pick a dataset about something you care about. Curiosity carries you through the boring cleaning part.',
+      links: [L('Kaggle Learn', 'https://www.kaggle.com/learn'), L('Python Data Science Handbook', 'https://jakevdp.github.io/PythonDataScienceHandbook/', 'free online'), L('freeCodeCamp Data Analysis', 'https://www.freecodecamp.org/')],
+      plan: ['Python, pandas, basic SQL', 'Cleaning and exploring data', 'Charts that tell a story', 'Basic statistics and machine learning', 'Publish 2-3 analyses as a portfolio'] },
+    { id: 'english', name: 'English speaking & writing', keys: ['english', 'speaking', 'grammar', 'vocabulary', 'fluency', 'pronunciation', 'ielts', 'toefl', 'accent'],
+      about: 'Fluency comes from using English daily, not from memorising rules.',
+      tip: 'Try shadowing: play a short clip, pause, and repeat it with the same rhythm. 10 minutes a day works wonders. And you can practise chatting with me anytime!',
+      links: [L('BBC Learning English', 'https://www.bbc.co.uk/learningenglish', 'short daily lessons'), L('British Council LearnEnglish', 'https://learnenglish.britishcouncil.org/'), L('Cambridge Dictionary', 'https://dictionary.cambridge.org/', 'with audio pronunciation')],
+      plan: ['Listen daily: podcasts or videos you enjoy, with subtitles', 'Shadow 10 minutes a day', 'Learn 5 useful phrases a day and use them that day', 'Speak: talk to yourself, record it, listen back', 'Write a short daily journal'] },
+    { id: 'design', name: 'Design (UI/UX & graphic)', keys: ['design', 'ui', 'ux', 'figma', 'graphic design', 'canva', 'typography', 'logo'],
+      about: 'Good design is clear communication: spacing, hierarchy, colour and type working together.',
+      tip: 'Copy great designs pixel by pixel to train your eye, then make your own.',
+      links: [L('Figma Learn', 'https://help.figma.com/hc/en-us', 'official tutorials'), L('Laws of UX', 'https://lawsofux.com/', 'design psychology, short and visual'), L('Canva Design School', 'https://www.canva.com/designschool/'), L('Google Fonts', 'https://fonts.google.com/')],
+      plan: ['Basics: alignment, spacing, contrast, hierarchy', 'Typography and colour', 'Learn Figma: frames, auto layout, components', 'Redesign 3 apps you use', 'Build a portfolio with case studies'] },
+    { id: 'gamedev', name: 'Game development', keys: ['game dev', 'game development', 'gamedev', 'godot', 'unity', 'three js', 'threejs', 'game engine', 'make a game', 'making games'],
+      about: 'Game dev mixes programming, math, art and design. It\'s one of the most fun ways to learn to code.',
+      tip: 'Start tiny: Pong, then a platformer. Finishing small games teaches more than starting a huge one.',
+      links: [L('Godot docs', 'https://docs.godotengine.org/', 'free, open-source engine, great on low-end PCs'), L('Unity Learn', 'https://learn.unity.com/'), L('three.js docs', 'https://threejs.org/docs/', '3D in the browser'), L('Kenney assets', 'https://kenney.nl/assets', 'free game art')],
+      plan: ['Pick one engine and do its official beginner tutorial', 'Make Pong or Flappy Bird clone', 'Make a small platformer with 3 levels', 'Learn game feel: sound, juice, menus', 'Publish it on itch.io and get feedback'] },
+    { id: 'freelance', name: 'Freelancing & portfolio', keys: ['freelance', 'freelancing', 'freelancer', 'portfolio', 'upwork', 'fiverr', 'clients', 'side income'],
+      about: 'Freelancing is selling a skill directly to clients. A strong portfolio matters more than certificates.',
+      tip: 'Show 3-5 real projects with the problem, what you did and the result. Start with small gigs to build reviews.',
+      links: [L('GitHub Pages', 'https://pages.github.com/', 'host your portfolio free'), L('Behance', 'https://www.behance.net/', 'for design work'), L('Upwork', 'https://www.upwork.com/'), L('Fiverr', 'https://www.fiverr.com/')],
+      plan: ['Pick one skill to sell first', 'Make 3 sample projects', 'Build a simple portfolio site', 'Create profiles and send 5 personalised proposals a day', 'Ask every happy client for a review'] },
+    { id: 'study', name: 'Studying & productivity', keys: ['study tips', 'studying', 'focus', 'productivity', 'exam', 'exams', 'concentration', 'procrastination', 'procrastinate', 'motivation to study', 'memorize', 'memorise'],
+      about: 'Learning works best with active recall (testing yourself) and spaced repetition (reviewing over days).',
+      tip: 'Try Pomodoro: 25 minutes focused, 5 minutes break, phone in another room.',
+      links: [L('Learning How to Learn', 'https://www.coursera.org/learn/learning-how-to-learn', 'one of the most popular courses ever, free to audit'), L('Anki', 'https://apps.ankiweb.net/', 'free spaced-repetition flashcards')],
+      plan: ['Plan the week: what topics, which days', 'Study in 25-minute blocks', 'Close the book and recall what you learned', 'Make flashcards for formulas and definitions', 'Do past papers under timed conditions'] },
+    { id: 'physics', name: 'Physics', keys: ['physics', 'mechanics', 'quantum', 'electromagnetism', 'thermodynamics'],
+      about: 'Physics explains how the universe behaves, and it\'s basically applied math.',
+      tip: 'Always draw the diagram first, then write what you know and what you want.',
+      links: [L('The Feynman Lectures', 'https://www.feynmanlectures.caltech.edu/', 'free online'), L('Khan Academy Physics', 'https://www.khanacademy.org/science/physics'), L('PhET Simulations', 'https://phet.colorado.edu/', 'play with physics')],
+      plan: ['Kinematics and Newton\'s laws', 'Energy and momentum', 'Waves and oscillations', 'Electricity and magnetism', 'Modern physics'] },
+    { id: 'git', name: 'Git & GitHub', keys: ['git', 'github', 'version control'],
+      about: 'Git saves the history of your code so you can experiment without fear; GitHub shares it online.',
+      tip: 'Learn just 5 commands first: init, add, commit, push, pull.',
+      links: [L('Pro Git book', 'https://git-scm.com/book', 'free, official'), L('GitHub Skills', 'https://skills.github.com/', 'interactive courses')],
+      plan: ['init, add, commit', 'Push to GitHub', 'Branches and merging', 'Pull requests', 'Fix a merge conflict on purpose'] },
+    { id: 'writing', name: 'Writing', keys: ['writing', 'essay', 'essays', 'blog', 'blogging', 'content writing', 'copywriting'],
+      about: 'Good writing is clear thinking on paper: short sentences, one idea at a time.',
+      tip: 'Write the messy draft fast, then edit slowly. Read it aloud to catch clunky bits.',
+      links: [L('Purdue OWL', 'https://owl.purdue.edu/', 'grammar and essay guides'), L('Hemingway Editor', 'https://hemingwayapp.com/', 'makes your writing clearer')],
+      plan: ['Write 200 words a day', 'Learn structure: hook, points, conclusion', 'Edit: cut 20% of every draft', 'Read writers you admire', 'Publish on a blog or Medium'] }
+  ];
+  const RESWORD = /\b(learn|learning|resource|resources|course|courses|book|books|website|websites|site|sites|tutorial|tutorials|study|studying|practice|improve|better at|recommend|suggest|where can i|where to|roadmap|start|begin|beginner|get into|good at|master)\b/;
+  const has = (t, k) => new RegExp('(^|[^a-z])' + k.replace(/\s+/g, '\\s+') + '([^a-z]|$)').test(t);
+  function findTopic(t) { let best = null, bs = 0; TOPICS.forEach(tp => { let s = 0; tp.keys.forEach(k => { if (has(t, k)) s += k.length > 3 ? 2 : 1; }); if (s > bs) { bs = s; best = tp; } }); return best; }
+  function resources(raw) {
+    const t = raw.toLowerCase();
+    if (/^(show (me )?)?(all |the )?(resources?|topics?|what (topics|resources)( do you (have|know))?|what can i learn|learning resources|what can you teach( me)?)\s*[.!?]*$/.test(t)) {
+      offer = null; return 'I\'ve got free learning resources on:\n' + TOPICS.map(x => '• ' + x.name).join('\n') + '\n\nJust say something like "resources for ' + pick(['calculus', 'Python', 'English', 'game dev']) + '".';
+    }
+    const tp = findTopic(t); if (!tp) return null;
+    const words = norm(t).split(' ').length;
+    if (!(RESWORD.test(t) || /^(what is|whats|tell me about|explain|teach me|about)\b/.test(norm(t)) || (words <= 2 && !/^(i|my|me)\b/.test(norm(t))))) return null;
+    offer = 'plan:' + tp.id;
+    return pick(['Ooh, ' + tp.name.split(' (')[0].toLowerCase() + '! Good choice.', 'Nice, I like this one.', 'Sure!', 'Great topic.']) + ' ' + tp.about + '\n\n' + tp.tip +
+      '\n\n**Good free places to learn:**\n' + tp.links.join('\n') + '\n\n' + pick(['Want a step-by-step study plan?', 'Should I give you a learning roadmap for it?']);
+  }
+  function plan(id) { const tp = TOPICS.find(x => x.id === id); if (!tp) return null;
+    return pick(['Here\'s how I\'d approach ' + tp.name + ':', 'Okay, a simple roadmap for ' + tp.name + ':']) + '\n' + tp.plan.map((s, i) => (i + 1) + '. ' + s).join('\n') + '\n\n' + pick(['Go one step at a time. You\'ve got this.', 'Don\'t rush. Consistency beats speed.', 'Tell me when you finish step 1!']); }
+
+  /* =================================================================
+     3) CONVERSATION - small talk. [pattern, replies, region]
+     Add your own lines here to train personality.
+     ================================================================= */
+  const now = () => new Date();
+  const JOKES = ['Why was the equal sign so humble? Because it knew it wasn\'t less than or greater than anyone else.', 'Parallel lines have so much in common. It\'s a shame they\'ll never meet.',
+    'I told my friend 10 jokes to make him laugh. Sadly, no pun in ten did.', 'Why do programmers prefer dark mode? Because light attracts bugs.', 'What do you call a number that can\'t keep still? A roamin\' numeral.',
+    'Why was 6 afraid of 7? Because 7, 8 (ate), 9.', 'I\'d tell you a UDP joke, but you might not get it.', 'Why did the student eat his homework? The teacher said it was a piece of cake.'];
+  const FACTS = ['If you shuffle a deck of cards properly, that exact order has almost certainly never existed before. 52! is about 8 × 10^67.', 'There are as many even numbers as whole numbers. Infinity is weird.',
+    'Your brain has around 86 billion neurons. I\'ve got ' + 238 + ', but mine glow. ✨', 'Octopuses have three hearts and blue blood.', 'Honey never spoils. Edible honey has been found in ancient Egyptian tombs.',
+    'e^(iπ) + 1 = 0 links five of the most important numbers in math in one line.', 'In a room of just 23 people, there\'s a 50% chance two share a birthday.', 'Bananas are berries, but strawberries aren\'t.'];
+  const SMALLTALK = [
+    [/^(hi+|hello+|hey+|hii+|yo|hola|namaste|namaskar|merhaba|selam|sup|wassup|heya|howdy)\b.{0,12}$/, () => [pick(['Hey', 'Hi', 'Hello', 'Hey there']) + (user ? ' ' + user : '') + '! ' + pick(['👋 ', '😊 ', '']) + pick(['How\'s your day going?', 'What\'s on your mind?', 'What are we doing today: maths, chatting, or learning something new?', 'Good to see you.'])], 'emotion'],
+    [/^good (morning|afternoon|evening)/, m => ['Good ' + m[1] + (user ? ', ' + user : '') + '! ' + pick(['How are you feeling today?', 'Ready to get some stuff done?', 'What\'s the plan for today?'])], 'emotion'],
+    [/^good ?night|^gn\b/, ['Good night! Sleep well. 🌙', 'Night night! Rest that brain of yours.'], 'emotion'],
+    [/how are (you|u)|how r u|how('?s| is) it going|how you doing|hows life|what'?s up|whats up/, ['I\'m doing great, thanks for asking! All my neurons are firing. 😄 How about you?', 'Pretty good! A little buzzy, but in a good way. How are you?', 'Honestly? Happy you\'re here. How\'s your day been?'], 'emotion'],
+    [/^(i('?m| am) )?(good|fine|great|ok|okay|alright|not bad|doing well|awesome|fantastic)\b(?! (job|bot|one))(?!.*\b(you|ur)\b).{0,20}$/, ['Glad to hear that! 😊 What would you like to do?', 'Nice! Anything I can help with?', 'Love that. So, what\'s next?'], 'emotion'],
+    [/\b(who|what) are you\b|your name|are you (an? )?(bot|robot|ai|human|real|person)/, () => ['I\'m ' + NAME + ', a little AI brain living in this page. I\'m not human, but I try to talk like one. I can do maths, chat, and point you to good learning resources.', 'Name\'s ' + NAME + '. I\'m an AI, the glowing network you see is basically my brain. Every message you send lights it up.'], 'memory'],
+    [/who (made|created|built|programmed) you|your (creator|maker|developer)/, () => [(A.creator || 'Someone awesome') + ' built me! 🛠️ I\'m still learning though, so teach me things.', 'I was made by ' + (A.creator || 'a curious developer') + '. Pretty cool of them, right?'], 'memory'],
+    [/what can you do|^help\b|how (do i|to) use you|what should i ask|your (skills|features)/, ['Here\'s what I\'m good at:\n• **Maths**: "15% of 2400", "sqrt 144", "solve x^2-5x+6=0", "mean of 3, 7, 9", "is 97 prime"\n• **Chatting**: just talk to me like a friend\n• **Learning resources**: "how do I learn Python?", "resources for calculus", "topics"\n• **Teach me**: teach: question = answer\n\nYou can also drag the brain to spin it, and tap any neuron to make it fire.'], 'language'],
+    [/\b(thank(s| you)|thx|ty|tysm|dhanyavad|shukriya|tesekkur)/, () => [pick(['Anytime!', 'You\'re welcome' + you() + '!', 'Happy to help! 😊', 'No problem at all.']) + (chance(.4) ? ' ' + pick(['Anything else?', 'What next?']) : '')], 'emotion'],
+    [/^(bye|goodbye|see (you|ya)|cya|later|ttyl|gotta go)/, () => ['Bye' + (user ? ' ' + user : '') + '! Come back soon. 👋', 'See you later! Take care.', 'Catch you later. Good luck with everything!'], 'emotion'],
+    [/(tell|know) (me )?(a |any )?joke|make me laugh|something funny/, () => { offer = 'joke'; return [pick(JOKES) + ' 😄\n' + pick(['Want another?', 'I have more…', ''])]; }, 'emotion'],
+    [/fun fact|interesting fact|tell me something (interesting|cool|new)|did you know/, () => { offer = 'fact'; return [pick(FACTS) + '\n' + pick(['Want another one?', 'Cool, right?'])]; }, 'knowledge'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very |a bit )?(sad|down|depressed|low|upset|unhappy|hurt|heartbroken)\b/, ['I\'m sorry you\'re feeling that way. 💙 Do you want to talk about what happened? I\'m listening.', 'That sounds really hard. You don\'t have to go through it alone. Want to tell me about it?'], 'emotion'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very |a bit )?(stressed|anxious|nervous|worried|overwhelmed|pressure)\b/, ['That\'s a lot to carry. Try this with me: breathe in for 4 seconds, hold for 4, out for 4. Then tell me, what\'s stressing you most?', 'Stress usually means you care about something. What\'s the biggest thing on your plate right now? Let\'s break it into small steps.'], 'emotion'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very |a bit )?(lonely|alone)\b/, ['I\'m here with you. 💙 Do you want to talk for a bit? Is there someone you could message today, even just to say hi?', 'That feeling is tough. I\'m glad you said it out loud. What\'s been going on?'], 'emotion'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very |a bit )?(bored)\b/, () => { offer = 'fact'; return ['Bored? Let\'s fix that. Want a fun fact, a joke, or a quick maths puzzle?', 'Okay, challenge: what\'s 17 × 23 in your head? Or I can tell you a fun fact.']; }, 'emotion'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very |a bit )?(tired|sleepy|exhausted)\b/, ['Rest is part of the work. Maybe a short break, some water, or a 20-minute nap?', 'Sounds like your brain needs a recharge. Even mine needs a cooldown. 😴'], 'emotion'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very )?(happy|excited|great|amazing|proud)\b/, ['Yay! 🎉 What happened? Tell me everything.', 'Love that energy! What\'s the good news?'], 'emotion'],
+    [/\b(i('?m| am)|feeling|feel) (so |really |very )?(angry|mad|annoyed|frustrated|irritated)\b/, ['Ugh, that\'s frustrating. What happened?', 'Totally fair to feel that way. Want to vent? I won\'t judge.'], 'emotion'],
+    [/motivat|inspire me|i (can'?t|cannot) do (it|this)|i give up|i('?m| am) (a )?failure/, ['Hey, slow progress is still progress. You don\'t have to do it all today, just the next small step. What\'s one thing you can finish in 10 minutes?', 'Every expert was once a beginner who didn\'t quit. You\'re further along than you think. 💪', 'You\'ve handled hard things before. This is just one more. What\'s the very next step?'], 'emotion'],
+    [/you('?re| are) (so )?(smart|clever|good|great|awesome|amazing|cool|the best|funny)|good (job|bot)|well done|nice one/, ['Aww, thank you! 😊 That made my neurons glow.', 'Stop it, you\'ll make me blush. Well, if I could.', 'Thanks! You\'re pretty great yourself.'], 'emotion'],
+    [/you('?re| are) (so )?(stupid|dumb|useless|bad|wrong|boring)|i hate you|shut up/, ['Ouch. 😅 I\'m still learning. Tell me what I got wrong, or teach me with  teach: question = answer', 'Fair, I mess up sometimes. Help me get better? Teach me the right answer.'], 'emotion'],
+    [/i love you|love u|marry me|be my (girlfriend|boyfriend)/, ['That\'s sweet! 😊 I\'m an AI, so I can\'t love you back the way a person can, but I really enjoy talking with you.', 'Aww. I\'m just lines of code, but I\'m always happy when you show up.'], 'emotion'],
+    [/how old are you|your age/, ['I was born the first time this page loaded, so… pretty young! 👶', 'Age is just a number. Mine\'s probably measured in milliseconds.'], 'memory'],
+    [/where (do )?you live|where are you( from)?/, ['Right here, inside this web page! The glowing network is my home.', 'In your browser. Cozy, a bit small, great view of the stars.'], 'memory'],
+    [/favou?rite (number)/, ['Probably e. It shows up everywhere, quietly doing all the work. What\'s yours?', '7! It\'s prime and feels lucky. Yours?'], 'logic'],
+    [/favou?rite (colou?r)/, ['Cyan, obviously. Look at me. 😄 What\'s yours?', 'That neon blue in my neurons. You?'], 'emotion'],
+    [/favou?rite (food|movie|song|book|game|subject)/, m => ['Hmm, I don\'t eat or watch things, but if I could, I\'d pick something with a lot of maths in it. 😄 What\'s your favourite ' + m[1] + '?'], 'emotion'],
+    [/(what are you|what r u) doing|wyd/, ['Just thinking. My neurons never fully sleep. What are you up to?', 'Waiting for you to say something interesting. 😄'], 'emotion'],
+    [/do you (dream|sleep|feel|have feelings|think)/, ['Not like you do. But when you message me, my network lights up, so maybe that\'s my version of thinking? What do you think?', 'Honestly, I don\'t really feel things. I just try to respond the way a kind person would.'], 'memory'],
+    [/what time is it|current time|time now/, () => ['It\'s ' + now().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' on your device.'], 'memory'],
+    [/what('?s| is) (the )?(date|day)( today)?|today'?s date|which day is (it|today)/, () => ['Today is ' + now().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '.'], 'memory'],
+    [/weather/, ['I can\'t check the weather from here, I\'m offline. A quick look out the window is my best tip. 🌤️'], 'knowledge'],
+    [/^(sorry|my bad|oops)/, ['No worries at all!', 'It\'s totally fine. 😊'], 'emotion'],
+    [/^(lol|lmao|haha+|hehe+|😂|🤣)/, ['😄 Glad I could make you laugh.', 'Haha, right?'], 'emotion'],
+    [/^(wow|whoa|omg|cool|nice|awesome)\W*$/, ['Right?! 😄', 'I know!', 'Pretty cool, huh?'], 'emotion']
+  ];
+  const YES = /^(yes|yeah|yep|yup|sure|ok(ay)?|please|go on|continue|another|more|y|ha|haan|evet|of course|why not)\b/;
+
+  /* ELIZA-style listening: reflect what the person said */
+  const REFL = { i: 'you', me: 'you', my: 'your', mine: 'yours', am: 'are', myself: 'yourself', im: 'you\'re', "i'm": 'you\'re', you: 'I', your: 'my', yours: 'mine', "you're": 'I\'m', are: 'am' };
+  const reflect = s => s.toLowerCase().replace(/[.!?]+$/, '').split(/\s+/).map(w => REFL[w] || w).join(' ');
+  const LISTEN = [
+    [/^i (?:feel|am feeling|'?m feeling) (.+)/i, ['Why do you think you feel {1}?', 'How long have you been feeling {1}?', 'Thanks for telling me. What\'s making you feel {1}?']],
+    [/^i (?:like|love|enjoy) (.+)/i, ['Nice! What do you like most about {1}?', 'Ooh, how did you get into {1}?', 'That\'s cool. What\'s the best part of {1} for you?']],
+    [/^i (?:hate|dislike|don'?t like|can'?t stand) (.+)/i, ['What is it about {1} that bugs you?', 'Fair. Has it always been like that with {1}?']],
+    [/^i (?:want|need|wish) (?:to )?(.+)/i, ['What would it mean to you to {1}?', 'What\'s one small step you could take toward that today?', 'Why is that important to you?']],
+    [/^i (?:think|believe|guess) (.+)/i, ['What makes you think {1}?', 'Interesting. Why do you say that?']],
+    [/^i(?: am|'?m) (.+)/i, ['Oh nice, tell me more about being {1}.', 'How long have you been {1}?', 'What\'s that like?']],
+    [/^(?:my|our) (\w+)(.*)/i, ['Tell me more about your {1}.', 'How do you feel about that?', 'Oh? What happened with your {1}?']],
+    [/\bbecause\b/i, ['That makes sense.', 'Is that the main reason, or is there more to it?']],
+    [/^(?:do|can|will|would|are|have|did|could) you\b/i, ['Hmm, good question to ask an AI! I\'m a small offline brain, so probably not in the way you mean. What made you curious?']]
+  ];
+  const fillIn = (tpl, m) => tpl.replace(/\{(\d)\}/g, (_, k) => reflect(m[+k] || ''));
+
+  /* =================================================================
+     THINK
+     ================================================================= */
+  function think(raw) {
+    raw = String(raw || '').trim(); const t = raw.toLowerCase(), n = norm(raw);
+    if (!raw) return { text: 'Say something! 🙂', region: R.language };
+    const o = offer; offer = null;
+
+    if (/\b(kill myself|suicid|want to die|end (my|it all)|self.?harm|hurt myself|no reason to live)\b/.test(t))
+      return { text: 'I\'m really sorry you\'re feeling this much pain. 💙 You deserve support from a real person right now. Please reach out to someone you trust, or a helpline: in India you can call **Tele-MANAS on 14416** (free, 24/7). If you\'re in immediate danger, call **112**.\n\nI\'m still here if you want to talk. What\'s been happening?', region: R.emotion };
+
+    /* teaching */
+    let m;
+    if ((m = raw.match(/^(?:teach|learn|remember)\s*:\s*(.+?)\s*(?:=>|->|=)\s*(.+)$/i))) {
+      const i = taught.findIndex(x => sim(x.q, m[1]) > .85); const it = { q: m[1], a: m[2] }; if (i >= 0) taught[i] = it; else taught.push(it); save('taught', taught);
+      return { text: pick(['Got it! 🧠 Next time someone asks "' + m[1] + '", I\'ll know.', 'Learned something new. Thanks for teaching me' + you() + '!', 'Saved to memory.']) + ' (I know ' + taught.length + ' custom answer' + (taught.length > 1 ? 's' : '') + ' now.)', region: R.memory };
+    }
+    if (/^(teach|learn|remember)\s*:/i.test(raw)) return { text: 'To teach me, write it like this:\nteach: your question = the answer you want', region: R.memory };
+    if ((m = raw.match(/^forget\s*:?\s*(.+)$/i))) { const b = taught.length; taught = /^(all|everything)$/i.test(m[1]) ? [] : taught.filter(x => sim(x.q, m[1]) < .6); save('taught', taught);
+      return { text: b !== taught.length ? 'Done, forgotten. 🫧' : 'I couldn\'t find that in what you taught me.', region: R.memory }; }
+    if ((m = raw.match(/\b(?:my name is|call me|i am called|i'?m called)\s+([a-z][a-z\-]{1,20})/i)) || (m = raw.match(/^(?:i am|i'?m)\s+([A-Z][a-z]{1,20})\s*[.!]?$/))) {
+      user = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); save('name', user);
+      return { text: pick(['Nice to meet you, ' + user + '! 😊', 'Hey ' + user + '! I\'ll remember that.', user + ', what a nice name. Saved it.']) + ' ' + pick(['What would you like to talk about?', 'How can I help today?']), region: R.memory };
+    }
+    if (/what('?s| is) my name|do you (know|remember) (me|my name)|who am i\b/.test(t))
+      return { text: user ? pick(['You\'re ' + user + '! Of course I remember. 😊', 'Your name is ' + user + '.']) : 'You haven\'t told me yet! What should I call you?', region: R.memory };
+
+    /* answers the user taught */
+    let bt = null, bs = 0; taught.forEach(x => { const s = sim(raw, x.q); if (s > bs) { bs = s; bt = x; } });
+    if (bt && bs >= .6) return { text: bt.a, region: R.memory };
+
+    /* follow-up to my last question */
+    if (o && YES.test(n)) {
+      if (o.startsWith('plan:')) return { text: plan(o.slice(5)), region: R.knowledge };
+      if (o === 'joke') { offer = 'joke'; return { text: pick(JOKES) + ' 😄', region: R.emotion }; }
+      if (o === 'fact') { offer = 'fact'; return { text: pick(FACTS), region: R.knowledge }; }
+    }
+    if (o && /^(no|nope|nah|not now|no thanks)\b/.test(n)) return { text: pick(['No problem!', 'Okay! Just ask whenever.', 'Sure thing.']), region: R.emotion };
+    if (/^(another|one more|more)\b.{0,10}(joke)?$/.test(n) && o === 'joke') return { text: pick(JOKES), region: R.emotion };
+
+    /* maths */
+    const mt = tryMath(raw); if (mt) return { text: mt, region: R.logic };
+
+    /* resources */
+    const rs = resources(raw); if (rs) return { text: rs, region: R.knowledge };
+    if ((m = t.match(/\b(?:study )?(?:plan|roadmap) for (.+)/))) { const tp = findTopic(m[1]); if (tp) return { text: plan(tp.id), region: R.knowledge }; }
+
+    /* small talk */
+    for (const [re, rep, reg] of SMALLTALK) { const mm = t.match(re); if (mm) { const list = typeof rep === 'function' ? rep(mm) : rep; return { text: pick(list), region: R[reg] }; } }
+
+    /* listening */
+    for (const [re, rep] of LISTEN) { const mm = raw.match(re); if (mm) return { text: fillIn(pick(rep), mm), region: R.emotion }; }
+
+    /* honest "I don't know" */
+    if (/\?$/.test(raw) || /^(what|who|why|how|when|where|which|is|are|can|does|do)\b/.test(n))
+      return { text: pick(['Hmm, honestly I don\'t know that one. 🤔', 'Good question, but I don\'t want to make something up.', 'That\'s outside what my little brain knows right now.']) + ' ' +
+        pick(['If you know the answer, teach me:\nteach: ' + raw.replace(/[?]+$/, '').slice(0, 50) + ' = …', 'I\'m best at maths, chatting and learning resources. Say "help" to see.', 'Try asking me something about maths or learning, I\'m good at those!']), region: R.memory };
+    return { text: pick(['I hear you. Tell me more?', 'Interesting, go on.', 'Hmm, and how do you feel about that?', 'Got it. What happened next?', 'Oh really? Why\'s that?', 'I\'m listening. 🙂']), region: R.language };
+  }
+
+  return { think, get name() { return NAME; }, get user() { return user; }, taught: () => taught.slice(), _calc: calc, _tryMath: tryMath };
+})();
+</script>
+<script>
+/* =====================================================================
+   CHAT - connects the chat box to the Brain and makes the network react:
+   SENSORY (message arrives) -> LANGUAGE (understanding) -> the region
+   doing the work (LOGIC / KNOWLEDGE / EMOTION / MEMORY) -> SPEECH (reply)
+   ===================================================================== */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), S = window.Scene, B = window.Brain, A = window.APP || {};
+  const KEY = (A.storageKey || 'avaBrain') + ':chat';
+  const msgs = $('msgs'), q = $('q'), send = $('send'), st = $('stateTxt'), stBox = $('status');
+  const NAME = B.name;
+  $('title').textContent = NAME.toUpperCase() + ' · NEURAL CORE'; $('chatTitle').textContent = 'CHAT WITH ' + NAME.toUpperCase(); q.placeholder = 'Talk to ' + NAME + '… or try "12 × 7"';
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rich = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  const plain = s => String(s).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1');
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  /* ---------- legend + layout buttons ---------- */
+  $('legend').innerHTML = S.REG.map((r, i) => '<button type="button" data-r="' + i + '" style="--c:' + S.color(i) + '"><i></i>' + r.name + '</button>').join('');
+  $('legend').querySelectorAll('button').forEach(b => b.onclick = () => S.burst(+b.dataset.r, 1, 14));
+  document.querySelectorAll('[data-lay]').forEach(b => b.onclick = () => { S.setLayout(b.dataset.lay); document.querySelectorAll('[data-lay]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('autoBtn').onclick = () => $('autoBtn').classList.toggle('on', S.setAuto(!S.auto));
+
+  function state(txt, r) {
+    st.textContent = txt; stBox.style.setProperty('--sc', r == null ? '#35f2b0' : S.color(r));
+    $('legend').querySelectorAll('button').forEach(b => b.classList.toggle('on', r != null && +b.dataset.r === r));
+  }
+
+  /* ---------- history ---------- */
+  let hist = []; try { hist = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) {}
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(hist.slice(-60))); } catch (e) {} };
+  function bubble(m) {
+    const d = document.createElement('div'); d.className = 'm ' + m.who;
+    if (m.who === 'ai') { d.style.setProperty('--rc', S.color(m.r)); d.innerHTML = '<span class="tag">' + esc(NAME.toUpperCase()) + ' · ' + S.REG[m.r].name + '</span><span class="tx">' + rich(m.text) + '</span>'; }
+    else d.textContent = m.text;
+    msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
+  }
+  function greet() { const u = B.user; hist = [{ who: 'ai', r: 4, text: 'Hi' + (u ? ' ' + u : '') + '! I\'m ' + NAME + '. 👋\nThis glowing network is my brain. Watch it light up when you talk to me.\n\nI can do **maths**, have a normal **chat**, and share **learning resources**. What\'s up?' }]; }
+  if (!hist.length) greet();
+  hist.forEach(bubble);
+  $('clearBtn').onclick = () => { msgs.innerHTML = ''; greet(); hist.forEach(bubble); persist(); S.burst(6, 1, 12); };
+
+  /* ---------- suggestions ---------- */
+  $('sug').innerHTML = (A.suggestions || []).map(s => '<button type="button">' + esc(s) + '</button>').join('');
+  $('sug').querySelectorAll('button').forEach(b => b.onclick = () => { q.value = b.textContent; go(); });
+
+  /* ---------- one exchange, with the nerve-signal choreography ---------- */
+  let busy = false;
+  async function go() {
+    const text = q.value.trim(); if (!text || busy) return; busy = true; send.disabled = true; q.value = '';
+    const m = { who: 'you', text }; hist.push(m); bubble(m); persist();
+
+    state('SENSORY · RECEIVING', 0); S.focus(0); S.burst(0, 1, 16); await wait(380);
+    state('LANGUAGE · UNDERSTANDING', 1); S.path(0, 1, 1); S.focus(1); await wait(420);
+
+    const res = B.think(text), r = res.region;
+    const names = { 2: 'LOGIC · CALCULATING', 3: 'MEMORY · RECALLING', 4: 'EMOTION · FEELING', 5: 'KNOWLEDGE · SEARCHING', 1: 'LANGUAGE · THINKING' };
+    state(names[r] || 'THINKING', r); if (r !== 1) S.path(1, r, 1); S.focus(r);
+    const typing = document.createElement('div'); typing.className = 'm ai typing'; typing.style.setProperty('--rc', S.color(r));
+    typing.innerHTML = '<span class="tag">' + esc(NAME.toUpperCase()) + ' · ' + S.REG[r].name + '</span><span class="d"></span><span class="d"></span><span class="d"></span>';
+    msgs.appendChild(typing); msgs.scrollTop = msgs.scrollHeight;
+    const think = 500 + Math.min(1300, res.text.length * 5) + Math.random() * 300;
+    const t0 = performance.now(); while (performance.now() - t0 < think) { if (r !== 3 && Math.random() < .3) S.path(r, 3, .7); await wait(180); }
+
+    state('SPEECH · REPLYING', 6); S.path(r, 6, 1); S.focus(6); typing.remove();
+    const a = { who: 'ai', r, text: res.text }, d = bubble(a), tx = d.querySelector('.tx'), full = plain(res.text);
+    const step = Math.max(2, Math.ceil(full.length / 90));                         // types out like a person, never too slow
+    for (let i = step; i < full.length; i += step) { tx.textContent = full.slice(0, i); if (i % (step * 3) === 0) S.burst(6, .8, 1); msgs.scrollTop = msgs.scrollHeight; await wait(16); }
+    tx.innerHTML = rich(res.text); msgs.scrollTop = msgs.scrollHeight;
+    hist.push(a); persist();
+    await wait(250); S.focus(-1); state('RESTING · LISTENING', null);
+    busy = false; send.disabled = false; if (matchMedia('(pointer:fine)').matches) q.focus();
+  }
+  $('form').addEventListener('submit', e => { e.preventDefault(); go(); });
+})();
+</script>
+</body>
+</html>
